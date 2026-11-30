@@ -37,6 +37,39 @@ The mapping uses an exact ID match, including case and whitespace. Blank values 
 
 All four policy-context tests and the three example commands above passed locally on November 27, 2026. The full repository suite was outside this validation.
 
+## Batch review walkthrough
+
+Create `questions.json` in your checkout with these fictional requests.
+
+```json
+[
+  {"id": "appeal", "query": "appeal denial", "policy_id": "demo-policy-v1"},
+  {"id": "unverified", "query": "appeal denial"},
+  {"id": "external", "query": "appeal denial", "policy_id": "another-policy"}
+]
+```
+
+From the repository root, run with Python 3.10 or newer using the standard library.
+
+```bash
+python -m src.batch_review < questions.json
+python -m unittest discover -s tests -p test_batch_review.py -v
+```
+
+PowerShell users can pass the file with `Get-Content -Raw questions.json | python -m src.batch_review`.
+
+| Request ID | Route | Reason |
+| --- | --- | --- |
+| appeal | evidence_review | candidate_evidence |
+| unverified | human_review | scope_unverified |
+| external | human_review | external_policy |
+
+The JSON output preserves input order and request IDs. Candidate evidence includes the exact fictional source quote. The other two requests have empty citation lists. Applications must verify policy metadata before calling this interface.
+
+The CLI emits its report after all records succeed. Invalid JSON, duplicate IDs, missing questions, or malformed metadata return exit code 2 with an error on stderr. A late invalid record yields an empty stdout, allowing a caller to avoid consuming a partial report. The command performs routing in memory.
+
+All four batch tests and the sample CLI output were verified locally on November 30, 2026. Full-suite validation was outside this documentation check.
+
 ## Evaluate routing and citation relevance
 
 ```bash
