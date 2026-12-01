@@ -17,6 +17,11 @@ def main():
             ["-m", "unittest", "discover", "-s", "tests", "-v"],
             ["-m", "src.evaluate_retrieval", "--compare", "--split", "challenge"],
             ["src/evaluate_synthetic.py", "--seed", "42"],
+            ["-m", "src.evaluate_workflow"],
+            ["-m", "src.evaluate_intent", "--split", "original"],
+            ["-m", "src.evaluate_intent", "--split", "paraphrases"],
+            ["-m", "src.evaluate_normalization", "--split", "development"],
+            ["-m", "src.evaluate_normalization", "--split", "fresh"],
         ]
         for arguments in commands:
             subprocess.run([str(python), *arguments], cwd=root, check=True)
