@@ -209,3 +209,12 @@ Compare `python -m src.evaluate_responses --min-score 0` with `python -m src.eva
 Run `python -m src.evaluate_responses --split intent-pairs --min-score 0.4` and repeat with `--min-score 0` for comparison. The six synthetic questions form three pairs. Each pair shares key terms while changing whether the fictional corpus supports the request.
 
 With the cutoff fixed at 0.4 before writing these cases, relevant evidence appeared for all three supported questions at both settings. Correct abstention increased from zero to one of three unsupported questions. Two unsupported questions still returned citations despite the cutoff. This small authored split illustrates a limitation of relying on word overlap to distinguish intent.
+
+
+## Complete verification snapshot
+
+On December 2, 2026, `python scripts/verify_clean.py` completed successfully with Python 3.12.16 on Linux against commit `260e3f4d7450e77bd87b66525f08721f5022c01f`. It created a temporary virtual environment, installed the pinned requirements, and passed `pip check`.
+
+All 38 discovered unittest tests passed together. The script also completed the retrieval challenge comparison, synthetic regression evaluation, workflow audit, both intent splits, and both normalization splits. Rerun the same command from the repository root to verify a later checkout.
+
+This verifies installation, execution, and the implemented test assertions on that platform. The authored synthetic evaluations still expose relevance errors. Full notebook execution and other Python versions or operating systems remain unverified.
