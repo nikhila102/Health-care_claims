@@ -8,7 +8,7 @@ import subprocess
 import sys
 import unittest
 
-from src.batch_review import review_batch
+from src.batch_review import review_batch, summarize_batch
 
 
 class BatchReviewTests(unittest.TestCase):
@@ -60,3 +60,37 @@ class BatchReviewTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(result.stdout, "")
                 self.assertIn("Invalid batch:", result.stderr)
+
+    def test_summary_counts_requests_and_all_citations(self):
+        report = {"synthetic_only": True, "results": [
+            {"id": "a", "response": {"route": "evidence_review",
+             "reason": "candidate_evidence", "citations": [{}, {}]}},
+            {"id": "b", "response": {"route": "human_review",
+             "reason": "scope_unverified", "citations": []}},
+            {"id": "c", "response": {"route": "human_review",
+             "reason": "scope_unverified", "citations": []}},
+        ]}
+        original = copy.deepcopy(report)
+        self.assertEqual(summarize_batch(report), {
+            "total_requests": 3,
+            "by_route": {"evidence_review": 1, "human_review": 2},
+            "by_reason": {"candidate_evidence": 1, "scope_unverified": 2},
+            "total_citations": 2,
+        })
+        self.assertEqual(report, original)
+
+    def test_empty_summary(self):
+        self.assertEqual(summarize_batch(review_batch([])), {
+            "total_requests": 0, "by_route": {}, "by_reason": {},
+            "total_citations": 0,
+        })
+
+    def test_summary_cli_preserves_results(self):
+        records = [{"id": "demo", "query": "appeal denial"}]
+        result = subprocess.run(
+            [sys.executable, "-m", "src.batch_review", "--summary"],
+            input=json.dumps(records), capture_output=True, text=True, check=True,
+        )
+        expected = review_batch(records)
+        expected["summary"] = summarize_batch(expected)
+        self.assertEqual(json.loads(result.stdout), expected)
