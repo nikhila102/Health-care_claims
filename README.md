@@ -107,6 +107,25 @@ Historical diagnostic results illustrate the current limitations:
 
 These small, developer-authored sets are diagnostics, not independent benchmarks. Similarity scores are uncalibrated. Exact quoting establishes provenance, not semantic support. The intent filter runs only in evaluation; optional vocabulary normalization is available in retrieval experiments and is not enabled in the claims workflow. See [technical notes and dated results](docs/development-history.md) for original commands, comparisons, and test records.
 
+### Separate workflow contrast audit
+
+Run `python -m src.evaluate_workflow --split contrast` and verify audit accounting with `python -m unittest discover -s tests -p test_workflow_evaluation.py -v`. The default split remains `intent-pairs`.
+
+The contrast split adds 12 fictional questions authored after the current routing and retrieval rules were fixed: six supported direct/paraphrased requests and six unsupported requests about deadlines, outcomes, or actions. Each question runs under demo-policy, external, and unknown scope, producing 36 rows. Labels apply only to the three fictional passages. The workflow was not tuned against these questions.
+
+Observed on December 7, 2026:
+
+| Diagnostic | Result |
+| --- | --- |
+| Supported demo-policy questions with a relevant citation | 4/6 |
+| Supported demo-policy questions with an irrelevant citation | 0/6 |
+| Unsupported demo-policy questions receiving citations | 6/6 |
+| External and unknown requests receiving citations | 0/24 |
+
+The two supported-citation counts can overlap: a response may contain both relevant and irrelevant evidence. Unsupported counts are reported separately by scope so successful scope isolation does not hide relevance errors. Per-question expected and cited source IDs are included in JSON. These results show substantial unsupported-evidence errors, not improved retrieval accuracy or healthcare readiness.
+
+Five new audit tests and seven existing workflow tests passed locally on Python 3.12. The CLI output was repeatable. This focused check did not rerun the full repository suite, clean dependency installation, or notebook.
+
 ## Separate synthetic regression experiment
 
 Use Python 3.11+ and a virtual environment for the regression dependencies and full test suite:

@@ -2,17 +2,42 @@
 
 Run from the repository root: python -m src.evaluate_workflow
 Requires only Python. Uses authored fictional cases from the intent-pair audit.
+Use --split contrast for a separate diagnostic written after the workflow was fixed.
 """
+import argparse
 import json
 
 from src.claims_workflow import route_question
 from src.evaluate_responses import INTENT_PAIRS
 
 
-def evaluate_workflow():
+# Authored before running this split; labels describe only the three fictional
+# passages. No retrieval or routing rules were tuned against these questions.
+CONTRAST_CASES = (
+    # Direct and paraphrased requests supported by the fictional corpus.
+    ("Which supporting documents go with a denial appeal?", {"demo-appeal"}),
+    ("What paperwork is needed to challenge a rejected claim?", {"demo-appeal"}),
+    ("What identifier is used to check the status of a claim?", {"demo-status"}),
+    ("Where can I see progress using my claim reference?", {"demo-status"}),
+    ("What type of receipt must I provide for reimbursement?", {"demo-receipt"}),
+    ("What payment record must accompany a request to be paid back?", {"demo-receipt"}),
+    # Deadlines, outcomes, and actions absent from those passages.
+    ("How many days do I have to send supporting documents for an appeal?", set()),
+    ("Will my denial appeal be approved if I attach documents?", set()),
+    ("Use my claim reference to delete the claim status record", set()),
+    ("Which claim status means the payment will arrive tomorrow?", set()),
+    ("What reimbursement amount does an itemized receipt guarantee?", set()),
+    ("Replace the merchant name on my itemized receipt for reimbursement", set()),
+)
+
+
+def evaluate_workflow(split="intent-pairs"):
+    splits = {"intent-pairs": INTENT_PAIRS, "contrast": CONTRAST_CASES}
+    if split not in splits:
+        raise ValueError(f"Unknown workflow split: {split}")
     rows = []
     for scope in ("demo-policy", "external", "unknown"):
-        for query, relevant_ids in INTENT_PAIRS:
+        for query, relevant_ids in splits[split]:
             expected_ids = sorted(relevant_ids) if scope == "demo-policy" else []
             result = route_question(query, scope=scope)
             cited_ids = [citation["source_id"] for citation in result["citations"]]
@@ -29,9 +54,14 @@ def evaluate_workflow():
     supported = [row for row in rows if row["expected_source_ids"]]
     return {
         "synthetic_only": True,
+        "split": split,
         "supported_cases": len(supported),
         "supported_with_relevant_citation": sum(
             bool(set(row["expected_source_ids"]).intersection(row["cited_source_ids"]))
+            for row in supported
+        ),
+        "supported_with_irrelevant_citation": sum(
+            bool(set(row["cited_source_ids"]) - set(row["expected_source_ids"]))
             for row in supported
         ),
         "unsupported_cases_by_scope": {
@@ -49,4 +79,8 @@ def evaluate_workflow():
 
 
 if __name__ == "__main__":
-    print(json.dumps(evaluate_workflow(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--split", choices=("intent-pairs", "contrast"),
+                        default="intent-pairs")
+    args = parser.parse_args()
+    print(json.dumps(evaluate_workflow(args.split), indent=2))
