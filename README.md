@@ -22,7 +22,7 @@ The first command returns `evidence_review` and a quote from fictional source `d
 | --- | --- |
 | [retrieve_demo.py](src/retrieve_demo.py) | Rank three invented policy passages by term-frequency cosine similarity; abstain on zero overlap. |
 | [evidence_response.py](src/evidence_response.py) | Filter common terms, apply a score cutoff, and return source IDs, exact quotes, and retrieval scores. |
-| [claims_workflow.py](src/claims_workflow.py) | Apply caller-supplied scope and a 0.4 evidence cutoff; return a route and reason. |
+| [claims_workflow.py](src/claims_workflow.py) | Apply caller-supplied scope and a configurable evidence cutoff (default 0.4); return a route and reason. |
 | [policy_context.py](src/policy_context.py) | Map a fictional application policy ID to scope. |
 | [batch_review.py](src/batch_review.py) | Validate and route a JSON batch in order, with optional workload counts. |
 
@@ -125,6 +125,29 @@ Observed on December 7, 2026:
 The two supported-citation counts can overlap: a response may contain both relevant and irrelevant evidence. Unsupported counts are reported separately by scope so successful scope isolation does not hide relevance errors. Per-question expected and cited source IDs are included in JSON. These results show substantial unsupported-evidence errors, not improved retrieval accuracy or healthcare readiness.
 
 Five new audit tests and seven existing workflow tests passed locally on Python 3.12. The CLI output was repeatable. This focused check did not rerun the full repository suite, clean dependency installation, or notebook.
+
+### Compare evidence cutoffs
+
+The workflow API and CLI accept `min_score` / `--min-score`, defaulting to 0.4. The audit uses the same parameter and records it in each JSON report. Cutoffs must be finite numbers in [0, 1]; matching the cutoff is sufficient to retain a citation. Invalid values fail before retrieval, including for external or unknown scope.
+
+```bash
+python -m src.claims_workflow "appeal denial" --scope demo-policy --min-score 0.6
+python -m src.evaluate_workflow --split contrast --min-score 0.4
+python -m src.evaluate_workflow --split contrast --min-score 0.6
+python -m src.evaluate_workflow --split contrast --min-score 0.8
+```
+
+On December 8, 2026, the unchanged contrast questions produced:
+
+| Cutoff | Supported questions with relevant evidence | Unsupported questions with citations |
+| --- | --- | --- |
+| 0.4 | 4/6 | 6/6 |
+| 0.6 | 1/6 | 3/6 |
+| 0.8 | 0/6 | 0/6 |
+
+All 24 external/unknown requests remained citation-free at each cutoff. A higher cutoff can discard valid evidence along with unsupported matches; abstaining on everything does not solve relevance. These are exploratory comparisons on authored synthetic cases, not threshold calibration or independent validation. The default remains 0.4. Policy-context and batch entry points continue using that default.
+
+For this change, 34 focused tests passed locally, covering workflow routing, evaluation accounting, evidence responses, cutoff validation, policy metadata, and batch integration. The documented CLI comparisons were executed and matched the API reports. The full repository suite, clean dependency installation, and notebook were not rerun.
 
 ## Separate synthetic regression experiment
 

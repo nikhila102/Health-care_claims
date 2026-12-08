@@ -3,6 +3,7 @@
 Run from the repository root: python -m unittest discover -s tests -p test_claims_workflow.py -v
 """
 import json
+import math
 import subprocess
 import sys
 import unittest
@@ -85,3 +86,43 @@ class ClaimsWorkflowTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, "")
         self.assertIn("invalid choice", result.stderr)
+
+    def test_cutoff_is_inclusive_and_default_is_unchanged(self):
+        query = "appeal denial"
+        default = route_question(query, scope="demo-policy")
+        self.assertEqual(default, route_question(query, scope="demo-policy", min_score=0.4))
+        score = default["citations"][0]["retrieval_score"]
+        self.assertEqual(route_question(query, scope="demo-policy", min_score=score)
+                         ["route"], "evidence_review")
+        rejected = route_question(query, scope="demo-policy",
+                                  min_score=math.nextafter(score, 1.0))
+        self.assertEqual(rejected["reason"], "no_evidence")
+        self.assertEqual(rejected["citations"], [])
+
+    def test_cutoff_cannot_bypass_policy_scope(self):
+        with patch("src.claims_workflow.evidence_response") as retrieve:
+            for scope in ("external", "unknown"):
+                for cutoff in (0, 1):
+                    result = route_question("appeal denial", scope=scope, min_score=cutoff)
+                    self.assertEqual(result["route"], "human_review")
+                    self.assertEqual(result["citations"], [])
+            retrieve.assert_not_called()
+
+    def test_invalid_cutoffs_fail_before_retrieval_for_every_scope(self):
+        with patch("src.claims_workflow.evidence_response") as retrieve:
+            for scope in ("demo-policy", "external", "unknown"):
+                for value in (True, None, "0.4", -0.1, 1.1, float("nan"), float("inf")):
+                    with self.subTest(scope=scope, value=value), self.assertRaises(ValueError):
+                        route_question("appeal denial", scope=scope, min_score=value)
+            retrieve.assert_not_called()
+
+    def test_cli_cutoff_controls_the_actual_workflow(self):
+        command = [sys.executable, "-m", "src.claims_workflow", "appeal denial",
+                   "--scope", "demo-policy", "--min-score"]
+        result = subprocess.run(command + ["1"], capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout)["reason"], "no_evidence")
+        for value in ("nan", "inf", "-0.1", "1.1"):
+            result = subprocess.run(command + [value], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("min_score must be", result.stderr)

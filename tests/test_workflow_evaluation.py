@@ -24,7 +24,7 @@ class WorkflowEvaluationTests(unittest.TestCase):
     def test_relevant_and_irrelevant_citations_are_counted_separately(self):
         cases = (("supported", {"relevant"}), ("missed", {"relevant"}),
                  ("unsupported", set()))
-        def fake_route(query, *, scope):
+        def fake_route(query, *, scope, min_score):
             # A supported response can contain both a correct and a wrong source.
             ids = ["relevant", "wrong"] if query == "supported" else ["wrong"]
             if query == "missed":
@@ -74,6 +74,31 @@ class WorkflowEvaluationTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, "")
+
+    def test_cutoff_is_forwarded_for_every_case_and_recorded(self):
+        response = {"route": "human_review", "reason": "no_evidence", "citations": []}
+        with patch("src.evaluate_workflow.route_question", return_value=response) as route:
+            report = evaluate_workflow("contrast", min_score=0.75)
+        self.assertEqual(report["min_score"], 0.75)
+        self.assertEqual(route.call_count, 36)
+        self.assertTrue(all(call.kwargs["min_score"] == 0.75
+                            for call in route.call_args_list))
+        self.assertEqual(report["supported_with_relevant_citation"], 0)
+
+    def test_invalid_cutoff_rejected_without_routing_or_cli_report(self):
+        with patch("src.evaluate_workflow.route_question") as route:
+            for value in (True, None, "0.4", -0.1, 1.1, float("nan"), float("inf")):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    evaluate_workflow(min_score=value)
+            route.assert_not_called()
+        for value in ("nan", "inf", "-0.1", "1.1"):
+            result = subprocess.run(
+                [sys.executable, "-m", "src.evaluate_workflow", "--min-score", value],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("min_score must be", result.stderr)
 
 
 if __name__ == "__main__":

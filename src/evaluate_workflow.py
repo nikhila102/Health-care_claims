@@ -9,6 +9,7 @@ import json
 
 from src.claims_workflow import route_question
 from src.evaluate_responses import INTENT_PAIRS
+from src.evidence_response import validate_min_score
 
 
 # Authored before running this split; labels describe only the three fictional
@@ -31,15 +32,16 @@ CONTRAST_CASES = (
 )
 
 
-def evaluate_workflow(split="intent-pairs"):
+def evaluate_workflow(split="intent-pairs", *, min_score=0.4):
     splits = {"intent-pairs": INTENT_PAIRS, "contrast": CONTRAST_CASES}
     if split not in splits:
         raise ValueError(f"Unknown workflow split: {split}")
+    validate_min_score(min_score)
     rows = []
     for scope in ("demo-policy", "external", "unknown"):
         for query, relevant_ids in splits[split]:
             expected_ids = sorted(relevant_ids) if scope == "demo-policy" else []
-            result = route_question(query, scope=scope)
+            result = route_question(query, scope=scope, min_score=min_score)
             cited_ids = [citation["source_id"] for citation in result["citations"]]
             rows.append({
                 "query": query,
@@ -55,6 +57,7 @@ def evaluate_workflow(split="intent-pairs"):
     return {
         "synthetic_only": True,
         "split": split,
+        "min_score": min_score,
         "supported_cases": len(supported),
         "supported_with_relevant_citation": sum(
             bool(set(row["expected_source_ids"]).intersection(row["cited_source_ids"]))
@@ -82,5 +85,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--split", choices=("intent-pairs", "contrast"),
                         default="intent-pairs")
+    parser.add_argument("--min-score", type=float, default=0.4,
+                        help="Inclusive lexical evidence cutoff in [0, 1] (default: 0.4)")
     args = parser.parse_args()
-    print(json.dumps(evaluate_workflow(args.split), indent=2))
+    try:
+        report = evaluate_workflow(args.split, min_score=args.min_score)
+    except ValueError as error:
+        parser.error(str(error))
+    print(json.dumps(report, indent=2, allow_nan=False))
