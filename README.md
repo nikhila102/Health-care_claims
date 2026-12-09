@@ -25,6 +25,7 @@ The first command returns `evidence_review` and a quote from fictional source `d
 | [claims_workflow.py](src/claims_workflow.py) | Apply caller-supplied scope and a configurable evidence cutoff (default 0.4); return a route and reason. |
 | [policy_context.py](src/policy_context.py) | Map a fictional application policy ID to scope. |
 | [batch_review.py](src/batch_review.py) | Validate and route a JSON batch in order, with optional workload counts. |
+| [api.py](src/api.py) | Expose the policy-context demo over local HTTP with a bounded JSON request contract. |
 
 The workflow does not infer policy ownership from question text. In an application, policy IDs must come from verified server-side records. The CLI accepts them directly for demonstration and does not authenticate users.
 
@@ -41,6 +42,46 @@ python -m src.policy_context "appeal denial" --policy-id another-policy
 | Other nonempty ID | `human_review` | `external_policy` |
 
 Policy ID matching is case- and whitespace-sensitive. Blank or nontext IDs are rejected. A known demo-policy ID can still produce `human_review` with reason `no_evidence`.
+
+## Call the local HTTP demo
+
+Start the standard-library development server from the repository root with Python 3.10+:
+
+```bash
+python -m src.api --port 8000
+```
+
+It binds to `127.0.0.1` only. In another terminal, save the following fictional request as `review-request.json`:
+
+```json
+{"query": "appeal denial", "policy_id": "demo-policy-v1"}
+```
+
+Then call the endpoint (PowerShell users can use `curl.exe`):
+
+```bash
+curl http://127.0.0.1:8000/health
+curl -H "Content-Type: application/json" --data-binary @review-request.json http://127.0.0.1:8000/review
+python -m unittest discover -s tests -p test_api.py -v
+```
+
+The review response matches `route_with_policy`: this example returns `evidence_review`, reason `candidate_evidence`, and an exact fictional source quote. Omit `policy_id` to receive `human_review` with `scope_unverified`; another nonempty policy ID produces `external_policy`. Stop the server with Ctrl+C.
+
+| Request or condition | HTTP response |
+| --- | --- |
+| `GET /health` | 200; status and synthetic-data flag |
+| `POST /review` with valid `query` and optional `policy_id` | 200; existing workflow response |
+| Malformed UTF-8/JSON, duplicate fields, or nonstandard JSON numbers | 400 |
+| Missing Content-Length / body larger than 16 KiB | 411 / 413 |
+| Content-Type other than application/json | 415 |
+| Invalid field values, nonobject JSON, or unexpected fields | 422 |
+| Unknown path / wrong method | 404 / 405 |
+
+The body is UTF-8 JSON, with a required Content-Length and a 16 KiB limit. `query` must be nonempty text; `policy_id` may be omitted, null, or nonempty text. Fields such as `scope` and `min_score` are rejected. Review responses use the existing 0.4 cutoff and include `Cache-Control: no-store`. The handler does not persist requests or call external services.
+
+This is a local integration demonstration using Python's development server. It has no authentication, TLS, authorization, or verified policy ownership; a supplied demo-policy ID is only a test input. Before any deployment, replace client-supplied policy ownership with verified server-side metadata and use a production application stack. Use fictional questions only. The HTTP interface does not improve the evidence-relevance limitations measured below.
+
+On December 9, 2026, seven API tests and four existing policy-context tests passed locally. Checks included a real loopback HTTP POST, matching workflow output, missing-policy routing, request validation, and status codes. The server's `--help` command was also run. Full repository tests, clean dependency installation, and notebook execution were outside this focused validation.
 
 ## Reproduce a batch review
 
