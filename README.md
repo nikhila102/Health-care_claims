@@ -190,6 +190,25 @@ All 24 external/unknown requests remained citation-free at each cutoff. A higher
 
 For this change, 34 focused tests passed locally, covering workflow routing, evaluation accounting, evidence responses, cutoff validation, policy metadata, and batch integration. The documented CLI comparisons were executed and matched the API reports. The full repository suite, clean dependency installation, and notebook were not rerun.
 
+### Save a reproducible audit bundle
+
+Run from the repository root with Python 3.10+ and no additional packages:
+
+```bash
+python -m src.export_audit --output audit-run --min-scores 0.4 0.6 0.8
+python -m unittest discover -s tests -p test_export_audit.py -v
+```
+
+This evaluates both `intent-pairs` and `contrast` at each requested cutoff. The default cutoffs are 0.4, 0.6, and 0.8. The command creates six JSON reports and `manifest.json` in a new directory. Each report retains per-question labels, cited source IDs, routes, reasons, and aggregate counts.
+
+The manifest records the cutoffs, Python version/implementation, operating system, SHA-256 hashes of the seven evaluation-source files, and a SHA-256 hash for each report. Source hashes describe the files on disk; the bundle does not copy source code, record a Git commit, or provide signed provenance. Preserve the matching checkout with the reports.
+
+Existing destinations are rejected before evaluation. The parent directory must already exist, and cutoffs must be distinct, finite numbers in [0, 1]. All evaluations and JSON serialization finish before the output directory is created; the completion manifest is written last. A disk-write failure may leave an incomplete directory. Treat a missing or unreadable manifest as incomplete and retry with a new destination.
+
+On December 10, 2026, five exporter tests passed locally. They checked report/source hashes, byte-identical repeated exports in the same environment, invalid settings, evaluation/source-change failure behavior, custom CLI cutoffs, and overwrite protection. The documented default export also ran successfully and all six report hashes were independently checked. Full-suite, clean-install, and notebook validation were not rerun.
+
+These are saved synthetic diagnostics, not evidence of improved relevance or a substitute for independent evaluation. Exported reports are local run artifacts; they are not automatically committed or published.
+
 ## Separate synthetic regression experiment
 
 Use Python 3.11+ and a virtual environment for the regression dependencies and full test suite:
