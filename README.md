@@ -209,6 +209,32 @@ On December 10, 2026, five exporter tests passed locally. They checked report/so
 
 These are saved synthetic diagnostics, not evidence of improved relevance or a substitute for independent evaluation. Exported reports are local run artifacts; they are not automatically committed or published.
 
+## Experimental learned support filter
+
+This separate ML experiment uses word TF-IDF unigrams/bigrams and logistic regression to predict whether a question is supported by the three fictional passages. It trains on 24 explicitly labeled, invented questions (12 supported, 12 unsupported) embedded in [support_filter.py](src/support_filter.py). It uses the existing scikit-learn dependency; it does not download a pretrained model or call a service.
+
+After installing `requirements.txt` in the virtual environment described below:
+
+```bash
+python -m src.support_filter
+python -m unittest discover -s tests -p test_support_filter.py -v
+```
+
+Preprocessing is fitted only on training questions. Exact training/evaluation text overlap is rejected after case and whitespace normalization. The two existing diagnostic splits are excluded from fitting. Model settings and the standard classifier decision rule were fixed before this run; there is no threshold search. These authored diagnostics were already known during development and are not an independent benchmark. Excluding exact duplicates does not establish semantic independence.
+
+On December 11, 2026, Python 3.12.16/scikit-learn 1.8.0 produced:
+
+| Split | Relevant supported hits: baseline → filtered | Unsupported questions with citations: baseline → filtered |
+| --- | --- | --- |
+| Intent pairs (3 supported, 3 unsupported) | 3 → 2 | 2 → 2 |
+| Contrast (6 supported, 6 unsupported) | 4 → 2 | 6 → 2 |
+
+The classifier reduces some unsupported citations while losing valid evidence, and it fails to improve unsupported citations on the intent pairs. It is a question-only lexical classifier with a tiny training set, not a semantic entailment model. Training labels apply only to the fixed fictional corpus and would need review if that corpus changes.
+
+The experiment only suppresses existing citations; it cannot add evidence or bypass scope routing. It does not modify the active workflow, API, batch interface, or standard audit exporter. JSON output includes every question's expected and retained source IDs, classifier decision, model settings, training-data SHA-256, and Python/scikit-learn versions.
+
+Five focused tests passed, covering training-only vocabulary, data separation, citation preservation, scope isolation, repeatability, and metric behavior under all-accept/all-reject classifiers. Two CLI runs produced identical reports in this environment. The full repository suite, clean installation, and notebook were not rerun. More independently reviewed examples and evaluation are needed before considering integration.
+
 ## Separate synthetic regression experiment
 
 Use Python 3.11+ and a virtual environment for the regression dependencies and full test suite:
