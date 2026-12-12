@@ -235,6 +235,39 @@ The experiment only suppresses existing citations; it cannot add evidence or byp
 
 Five focused tests passed, covering training-only vocabulary, data separation, citation preservation, scope isolation, repeatability, and metric behavior under all-accept/all-reject classifiers. Two CLI runs produced identical reports in this environment. The full repository suite, clean installation, and notebook were not rerun. More independently reviewed examples and evaluation are needed before considering integration.
 
+### Evaluate separately labeled synthetic questions
+
+The frozen experiment can evaluate a separate UTF-8 JSON file without adding its questions to training. Save this developer-authored format example as `evaluation.json`:
+
+```json
+{
+  "synthetic_only": true,
+  "cases": [
+    {
+      "query": "Describe the needed appeal attachments",
+      "relevant_source_ids": ["demo-appeal"]
+    },
+    {
+      "query": "What is the claim payment date?",
+      "relevant_source_ids": []
+    }
+  ]
+}
+```
+
+```bash
+python -m src.support_filter --evaluation-file evaluation.json
+python -m unittest discover -s tests -p test_evaluation_data.py -v
+```
+
+With this option, the report contains only the `external` split, the same fixed 24 training cases, and `evaluation_file_sha256` identifying the original file bytes. Without the option, the existing built-in diagnostic splits still run.
+
+The file must be at most 1 MiB, declare `synthetic_only: true`, and contain a nonempty `cases` list. Each row has exactly `query` and `relevant_source_ids`. Queries must be nonempty text; labels must be distinct IDs from `demo-appeal`, `demo-status`, and `demo-receipt`. An empty label list means none of the fictional passages supports answering the question. Duplicate fields, malformed JSON, unknown fields/IDs, and duplicate queries are rejected. Case and all whitespace are normalized for exact-text duplicate and training-overlap checks. Invalid files fail before model fitting and the CLI emits no JSON report.
+
+The synthetic flag is the author's declaration, not patient-data detection. Use fictional questions only, and have a reviewer assign labels against the fictional corpus before running the model. This two-question format example is a smoke fixture, not independent evaluation. File loading and exact-text separation do not establish label quality or semantic independence.
+
+On December 12, 2026, all ten focused model/input tests passed locally, including CLI/API report equality, byte-hash verification, malformed-file handling, and training leakage checks. The no-argument CLI and the example-file CLI also ran; repeated example-file reports matched. Full repository tests, clean installation, and notebook execution were not rerun.
+
 ## Separate synthetic regression experiment
 
 Use Python 3.11+ and a virtual environment for the regression dependencies and full test suite:

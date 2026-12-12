@@ -4,6 +4,7 @@ Run after installing requirements.txt: python -m src.support_filter
 Fits only authored training questions; evaluates the existing, separate splits.
 This is a narrow lexical ML diagnostic, not semantic verification or a deployed gate.
 """
+import argparse
 import copy
 import hashlib
 import json
@@ -17,6 +18,7 @@ from sklearn.pipeline import Pipeline
 from src.claims_workflow import route_question
 from src.evaluate_responses import INTENT_PAIRS
 from src.evaluate_workflow import CONTRAST_CASES
+from src.evaluation_data import load_evaluation_file, normalized_query
 
 # Labels mean: the three invented passages support answering this question (1)
 # or do not (0). Authored examples only; no patient or employer material.
@@ -67,11 +69,16 @@ def apply_support_filter(response, accept):
     return result
 
 
-def evaluate_support_filter():
-    splits = {"intent-pairs": INTENT_PAIRS, "contrast": CONTRAST_CASES}
-    training_queries = {query.casefold().strip() for query, _ in TRAIN_CASES}
+def evaluate_support_filter(evaluation_file=None):
+    evaluation_sha256 = None
+    if evaluation_file is None:
+        splits = {"intent-pairs": INTENT_PAIRS, "contrast": CONTRAST_CASES}
+    else:
+        cases, evaluation_sha256 = load_evaluation_file(evaluation_file)
+        splits = {"external": cases}
+    training_queries = {normalized_query(query) for query, _ in TRAIN_CASES}
     for cases in splits.values():
-        if training_queries & {query.casefold().strip() for query, _ in cases}:
+        if training_queries & {normalized_query(query) for query, _ in cases}:
             raise ValueError("training and evaluation query text overlaps")
     model = fit_support_model()
     reports = {}
@@ -105,6 +112,7 @@ def evaluate_support_filter():
         "synthetic_only": True, "experimental_only": True,
         "training_cases": len(TRAIN_CASES),
         "training_sha256": hashlib.sha256(training_bytes).hexdigest(),
+        "evaluation_file_sha256": evaluation_sha256,
         "model": {"features": "word TF-IDF unigrams and bigrams", "C": 1.0,
                   "solver": "liblinear", "random_state": 42,
                   "decision": "LogisticRegression.predict; no threshold tuning"},
@@ -113,5 +121,16 @@ def evaluate_support_filter():
     }
 
 
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--evaluation-file", help="Separately labeled synthetic UTF-8 JSON file")
+    args = parser.parse_args()
+    try:
+        report = evaluate_support_filter(args.evaluation_file)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(json.dumps(report, indent=2, allow_nan=False))
+
+
 if __name__ == "__main__":
-    print(json.dumps(evaluate_support_filter(), indent=2, allow_nan=False))
+    main()
