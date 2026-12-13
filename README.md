@@ -288,13 +288,26 @@ The seed defaults to 42 and must be nonnegative. Omit `--output` to print JSON. 
 
 ## Verification status
 
-For an isolated dependency installation, `pip check`, all tests, and seven evaluation entry points:
+For an isolated dependency installation, `pip check`, all tests, and ten evaluation/export entry points:
 
 ```bash
 python scripts/verify_clean.py
 ```
 
 The script creates and removes a temporary virtual environment, stops on failed commands, and needs package-network access or a populated pip cache. Requirements pin a tested snapshot; they are not hash-locked or platform-independent.
+
+To retain evidence from a run, choose a new directory whose parent already exists:
+
+```bash
+python scripts/verify_clean.py --report-dir verification-run
+```
+
+The directory contains combined stdout/stderr logs for each step, `verification.json`, and the exported workflow `audit-bundle/`. The manifest records each command, return code, log SHA-256, Python/platform information, and fingerprints of Python sources/tests, requirements, and the existing notebook. It records `running`, `failed`, or `passed`; a failed command stops subsequent commands, and interrupted runs must not be interpreted as passed. Existing report directories are rejected. Without this option, commands continue printing to the terminal and temporary audit artifacts are removed with the environment.
+
+The checker now runs the contrast audit, the experimental learned support-filter CLI, and the audit exporter in addition to its earlier evaluation commands. Successful execution verifies the implemented assertions and command behavior; it does not mean the diagnostic relevance errors have been solved.
+
+On December 13, 2026, `python scripts/verify_clean.py --report-dir verification-dec13` completed on Python 3.12.16/Linux with the checker changes described here. The isolated installation and `pip check` passed, all **81 tests** passed, and all ten evaluation/export commands completed. All 13 step return codes and log hashes were checked afterward. Full notebook execution and other platforms remain unverified. Run artifacts are local outputs and are not automatically published.
+
 
 On December 2, 2026, this command passed on Python 3.12.16/Linux against commit `260e3f4d7450e77bd87b66525f08721f5022c01f`, including 38 tests and seven evaluation runs. This is a historical snapshot, not a claim about every later commit.
 
